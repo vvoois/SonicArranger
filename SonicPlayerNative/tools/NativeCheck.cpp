@@ -1,5 +1,7 @@
 #include "Reader.hpp"
 #include "Replay.hpp"
+#include "Transitions.hpp"
+#include "PlaylistPolicy.hpp"
 #include <iostream>
 #include <fstream>
 #include <filesystem>
@@ -131,7 +133,62 @@ void ultraTest(){
    bool rejected=false;try{ReadModule(asBytes(bad));}catch(const std::exception&){rejected=true;}require(rejected,"Malformed Ultra accepted");}
  std::cout<<"PASS: independent Ultra fixture, three PCM modes, six malformed containers\n";
 }
-void selftest(){stereoMixTest();ultraTest();displayTest();monitorTest();int n=0;for(bool synth:{false,true})for(int effect: synth?std::vector<int>{0,1,16}:std::vector<int>{0})for(int rep:{1,2,3}){auto a=ReadModule(asBytes(fixture(synth,false,effect,rep)));auto b=ReadModule(asBytes(fixture(synth,true,effect,rep)));require(a.Songs.size()==1&&b.Songs.size()==1,"song table");require(a.Samples.size()==(synth?0:1)&&b.Samples.size()==a.Samples.size(),"sample table");for(auto mode:{ChannelMode::Mono,ChannelMode::Stereo,ChannelMode::Quad}){Settings s{8000,mode};auto x=renderSmall(a,s,800),y=renderSmall(b,s,127);require(!x.empty()&&std::any_of(x.begin(),x.end(),[](auto v){return v!=0;}),"fixture silent");require(x==y,"SOAR/Packed PCM or buffer partition mismatch");require(x==renderSmall(a,s,80),"buffer partition mismatch");require(x==renderSmall(a,s,80,true),"monitor PCM mismatch");++n;}}
+// Host-side regression tests for exact PCM at live navigation boundaries.
+void liveNavigationTest(){
+ auto a=ReadModule(asBytes(fixture(true,false,0))), b=ReadModule(asBytes(fixture(true,false,16))), c=ReadModule(asBytes(fixture(false,false)));
+ auto make=[](const Module& m){return std::make_shared<Player>(Player::Create(m,0,8000,ChannelMode::Stereo,false,true,false));};
+ auto pull=[](TransitionMixer& m,unsigned n){std::vector<int16_t> out;m.render(out,n);return out;};
+ auto compareMix=[](const std::vector<int16_t>& out,const std::vector<int16_t>& old,const std::vector<int16_t>& next,unsigned frames){
+  require(out.size()==frames*2&&next.size()>=out.size(),"mix length");
+  for(size_t i=0;i<out.size();++i)require(out[i]==CrossPcm(i<old.size()?old[i]:0,next[i],int((i/2+1)*GainOne/frames)),"live transition PCM");
+ };
+ TransitionMixer ref(make(a)), live(make(a));
+ live.queue(make(b),700,true); // render-ahead tail must survive replacement
+ require(pull(ref,100)==pull(live,100),"automatic lookahead prefix");
+ require(live.cancelScheduled(),"cancel scheduled crossfade");
+ require(pull(ref,101)==pull(live,101),"cancel lost or repeated PCM tail");
+ auto target=make(c);live.queueImmediate(target,300);
+ require(live.setScheduledDuration(350),"live duration before overlap");
+ TransitionMixer fresh(make(c));compareMix(pull(live,350),pull(ref,350),pull(fresh,350),350);
+ require(live.switches.size()==1&&live.switches.front().engine==target&&live.switches.front().start==201&&live.switches.front().at==551,"manual promotion identity/time");
+ // The outgoing signal after retargeting is the entire old mix.
+ TransitionMixer old(make(a)), interrupted(make(a));
+ old.queue(make(b),400,false);interrupted.queue(make(b),400,false);
+ require(pull(old,137)==pull(interrupted,137),"overlap initial prefix");
+ require(!interrupted.cancelScheduled(),"active overlap must not cancel as scheduled");
+ auto snapshot=pull(old,350);auto newTarget=make(c);
+ interrupted.queueImmediate(newTarget,350);
+ require(interrupted.emitted==137&&interrupted.switches.empty(),"retarget preview advanced cursor or leaked promotion");
+ TransitionMixer clean(make(c));compareMix(pull(interrupted,350),snapshot,pull(clean,350),350);
+ require(interrupted.switches.size()==1&&interrupted.switches.front().engine==newTarget&&interrupted.switches.front().start==137&&interrupted.switches.front().at==487,"retarget promotion identity/time");
+ require(pull(interrupted,100)==pull(clean,100),"retarget incoming PCM continuation");
+ // Fade-stop interruption, including an exhausted outgoing tail.
+ TransitionMixer stopMix(make(a)), stopReference(make(a));
+ stopMix.fadeStop(150);stopReference.fadeStop(150);
+ require(pull(stopMix,50)==pull(stopReference,50),"fade stop prefix");
+ auto stopTail=pull(stopReference,200);TransitionMixer newRef(make(c));
+ stopMix.queueImmediate(make(c),200);compareMix(pull(stopMix,200),stopTail,pull(newRef,200),200);
+ // Newest unstarted request supersedes older ones.
+ TransitionMixer rapid(make(a));rapid.queueImmediate(make(b),200);auto last=make(c);rapid.queueImmediate(last,0);
+ TransitionMixer lastRef(make(c));require(pull(rapid,99)==pull(lastRef,99),"zero-duration rapid selection PCM");
+ require(rapid.switches.size()==1&&rapid.switches.front().engine==last&&rapid.switches.front().at==0,"last request wins");
+ using R=RepeatMode;
+ require(!Following(-1,4,R::None)&&!Following(-1,4,R::List),"standalone list policy");
+ require(Following(-1,0,R::Song)->sameSong,"standalone repeat song");
+ require(Following(0,3,R::None)->index==1&&!Following(2,3,R::None),"none sequence");
+ require(Following(2,3,R::List)->index==0&&!Following(2,3,R::List)->sameSong,"list wrap");
+ require(Following(1,3,R::Song)->sameSong&&Following(1,3,R::Song)->index==1,"repeat current song");
+ require(Navigate(0,3,-1,R::List)==2&&Navigate(2,3,1,R::List)==0,"manual list wrap");
+ require(!Navigate(0,3,-1,R::None)&&!Navigate(2,3,1,R::Song)&&!Navigate(0,0,1,R::List),"manual boundaries");
+ require(Navigate(-1,3,1,R::None)==0&&Navigate(-1,3,-1,R::None)==2,"standalone navigation");
+ // Near EOF automatic overlap is limited to the remaining real PCM.
+ TransitionMixer shortDeck(make(a));auto raw=renderSmall(a,Settings{8000,ChannelMode::Stereo,true,false,false},127);
+ unsigned frames=unsigned(raw.size()/2);require(frames>100,"fixture length");
+ pull(shortDeck,frames-100);shortDeck.queue(make(b),8000,true);pull(shortDeck,101);
+ require(shortDeck.switches.size()==1&&shortDeck.switches.front().start==frames-100&&shortDeck.switches.front().at==frames,"short tail crossfade clamp");
+ std::cout<<"PASS: live navigation, lookahead cancellation, overlapping retarget, fade-stop interruption, repeat policy, short tail\n";
+}
+void selftest(){liveNavigationTest();stereoMixTest();ultraTest();displayTest();monitorTest();int n=0;for(bool synth:{false,true})for(int effect: synth?std::vector<int>{0,1,16}:std::vector<int>{0})for(int rep:{1,2,3}){auto a=ReadModule(asBytes(fixture(synth,false,effect,rep)));auto b=ReadModule(asBytes(fixture(synth,true,effect,rep)));require(a.Songs.size()==1&&b.Songs.size()==1,"song table");require(a.Samples.size()==(synth?0:1)&&b.Samples.size()==a.Samples.size(),"sample table");for(auto mode:{ChannelMode::Mono,ChannelMode::Stereo,ChannelMode::Quad}){Settings s{8000,mode};auto x=renderSmall(a,s,800),y=renderSmall(b,s,127);require(!x.empty()&&std::any_of(x.begin(),x.end(),[](auto v){return v!=0;}),"fixture silent");require(x==y,"SOAR/Packed PCM or buffer partition mismatch");require(x==renderSmall(a,s,80),"buffer partition mismatch");require(x==renderSmall(a,s,80,true),"monitor PCM mismatch");++n;}}
  auto m=ReadModule(asBytes(fixture(true,false)));auto p=player(m,Settings{8000,ChannelMode::Mono});auto c=p.Voices[0];require(p.LoadTrackInst(0,c,1),"load arp instrument");c.CurrNote=c.PrevNote=49;c.RowNote.Flags=0x10;for(int i=0;i<8;++i){p.ProcessVoice(0,c);int expected=PeriodOf(49+(i%2?4:0));require(p.Paula[0].Period==expected,"RE02 must not play third tone");}std::cout<<"PASS: RE=02 duet period sequence\n";
  auto raw=fixture(true,true);Data prefix(16,0x55);add(prefix,raw);require(ReadModule(asBytes(prefix)).Packed,"prefixed packed parser");for(int len:{0,7,39,100}){bool rejected=false;try{ReadModule(asBytes(Data(raw.begin(),raw.begin()+len)));}catch(const std::exception&){rejected=true;}require(rejected,"truncated file accepted");}std::cout<<"PASS: packed prefix and truncated inputs\n";std::cout<<"PASS: "<<n<<" PCM combinations (format and chunk-size equality)\n";}
 void put16(std::ostream& f,unsigned n){f.put(char(n));f.put(char(n>>8));}void put32(std::ostream& f,unsigned n){put16(f,n);put16(f,n>>16);}

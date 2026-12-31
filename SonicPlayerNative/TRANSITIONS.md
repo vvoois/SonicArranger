@@ -60,7 +60,9 @@ Automatic mode retains a sliding tail of PCM frames until replay detects its act
 
 Lookahead memory is roughly `seconds * sample_rate * channels * 2` bytes of PCM plus container and replay overhead. Example: two seconds, 48 kHz stereo = 384,000 bytes. It also incurs initial render-ahead CPU cost. The API can allocate during rendering; do not call it from an allocation-free hard-real-time audio callback. Already rendered/queued samples are not modified by later control changes. Source and target must be valid modules, and one transition must complete before queuing another.
 
-SonicPlayer Native uses the same mixer, not a second implementation. The optional `stopAtSwitch` render boundary lets the playlist enqueue the next entry before the promoted track is consumed further; audible UI updates follow absolute emitted-frame offsets.
+The native player uses a compatible extension of this mixer. Its `cancelScheduled()` retains the outgoing PCM tail while replacing an unstarted automatic plan, and `setScheduledDuration()` changes a not-yet-started transition. `queueImmediate()` starts a user-directed transition at the next render frame even during another overlap or fade-stop. In that case, it renders a bounded PCM snapshot of the existing mixed signal, restores the absolute output cursor, suppresses superseded promotion events, and crossfades that snapshot into the new deck. It must be called after collecting existing switch events. This permits retargeting without nesting unbounded replay engines, at the cost of synchronous rendering of up to the requested overlap duration. The SDK's public C API retains its original one-transition-at-a-time contract; these new methods are native-player-only.
+
+The optional `stopAtSwitch` render boundary lets the playlist enqueue the next entry before the promoted track is consumed further; audible UI updates follow absolute emitted-frame offsets. The host associates each switch with the actual module path, list index and subsong instead of assuming sequential playlist indices.
 
 ## Classic C99 API
 

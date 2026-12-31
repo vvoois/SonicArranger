@@ -83,6 +83,55 @@ public:
 
     bool busy() const { return bool(next) || terminal || crossing || stopping; }
 
+    // Replace an unstarted automatic plan without discarding the decoded
+    // outgoing PCM tail. Its first sample is still the next output frame.
+    bool inOverlap() const { return crossing; }
+    bool hasIncoming() const { return bool(next); }
+    bool cancelScheduled() {
+        if (crossing || stopping) return false;
+        next.reset();
+        terminal = autoEnd = incomingEnded = false;
+        requested = 0;
+        return true;
+    }
+
+    bool setScheduledDuration(uint32_t frames) {
+        if (crossing || stopping || (!next && !terminal) || frames > uint32_t(rate)*30u)
+            return false;
+        requested = frames;
+        return true;
+    }
+
+    // User-directed navigation starts at the next output frame, including
+    // when an earlier overlap or fade-stop is already running. In that case
+    // freeze the old MIX (not just one of its decks) for the new fade length.
+    // This bounded PCM snapshot avoids discontinuities and unbounded nesting
+    // of replay engines when the user repeatedly presses Next. The host must
+    // collect existing promotion events before calling this method.
+    void queueImmediate(Engine e, uint32_t frames) {
+        if (!e || e == current || e == next || e->Channels != channels ||
+            e->SampleRate != rate || frames > uint32_t(rate)*30u)
+            throw std::invalid_argument("Invalid immediate transition");
+        if (!switches.empty())
+            throw std::logic_error("Collect previous switch events first");
+        if (!cancelScheduled()) {
+            const uint64_t origin = emitted;
+            std::vector<int16_t> outgoing;
+            render(outgoing, frames);
+            // These are previewed samples, not yet submitted to the device.
+            // Any old promotion within this snapshot is superseded by e.
+            emitted = origin;
+            switches.clear();
+            tail.assign(outgoing.begin(), outgoing.end());
+            next.reset();
+            ended = true;
+            incomingEnded = autoEnd = terminal = crossing = stopping = false;
+            requested = crossLength = crossPos = 0;
+            gain = GainRamp{}; // snapshot already contains its old master gain
+        }
+        queue(std::move(e), frames, false);
+    }
+
     void queue(Engine e, uint32_t frames, bool automatic) {
         if (busy() || !e || e == current || e->Channels != channels ||
             e->SampleRate != rate || frames > uint32_t(rate) * 30u)
