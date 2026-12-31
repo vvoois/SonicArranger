@@ -1,3 +1,21 @@
-bin
-obj
-/.vs
+# Build output
+[Bb]in/
+[Oo]bj/
+artifacts/
+build/
+out/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.pdb
+*.obj
+*.tlog
+
+# Local test results
+parity-results/
+
+# Downloaded music (separate copyright)
+/SonicArranger2026/player/music/
+/SonicArranger_NET10/SonicArranger2026/player/music/

@@ -1,5 +1,3 @@
-﻿using NAudio.Lame;
-using NAudio.Wave;
 using SonicArranger;
 using System;
 using System.Collections.Generic;
@@ -16,9 +14,9 @@ namespace SonicConvert
         {
             Console.WriteLine();
             Console.WriteLine($"Usage: {nameof(SonicConvert)} <sapath> <outpath> [options]");
-            Console.WriteLine("        Converts a sonic arranger file to wav or mp3.");
-			Console.WriteLine($"Usage: {nameof(SonicConvert)} mp3s <sadir> <outdir> [options]");
-			Console.WriteLine("        Converts many sonic arranger files to mp3s.");
+            Console.WriteLine("        Converts a sonic arranger file to WAV.");
+			Console.WriteLine($"Usage: {nameof(SonicConvert)} wavs <sadir> <outdir> [options]");
+			Console.WriteLine("        Converts many sonic arranger files to wavs.");
 			Console.WriteLine($"Usage: {nameof(SonicConvert)} dec <sapath> <soarpath>");
             Console.WriteLine("        Converts a sonic arranger file to the editable version (soar).");
             Console.WriteLine();
@@ -62,7 +60,7 @@ namespace SonicConvert
                     return;
                 }
             }
-            else if (args.Length == 3 && args[0].ToLower() == "mp3s")
+            else if (args.Length >= 3 && args[0].ToLower() == "wavs")
 			{
                 args = args.Skip(1).ToArray();
                 var dirs = args.Where(arg => !arg.StartsWith("-")).ToArray();
@@ -97,20 +95,20 @@ namespace SonicConvert
 
                     processedFiles.Add(filename);
 
-                    var fileArgs = Enumerable.Concat(new List<string> { sourceFile, Path.Combine(destDir, filename + ".mp3") }, options).ToArray();
-                    SaToWavOrMp3(fileArgs, false);
+                    var fileArgs = Enumerable.Concat(new List<string> { sourceFile, Path.Combine(destDir, filename + ".wav") }, options).ToArray();
+                    SaToWav(fileArgs, false);
                 }
 			}
 			else
             {
-				SaToWavOrMp3(args);
+				SaToWav(args);
             }
         }
 
-        static void SaToWavOrMp3(string[] args, bool exitOnCompletion = true)
+        static void SaToWav(string[] args, bool exitOnCompletion = true)
         {
             string saPath = null;
-            string wavOrMp3Path = null;
+            string wavPath = null;
             int sampleRate = 44100;
             bool pal = true;
             SonicArranger.Stream.ChannelMode channelMode = SonicArranger.Stream.ChannelMode.Mono;
@@ -230,8 +228,8 @@ namespace SonicConvert
                 {
                     if (saPath == null)
                         saPath = arg;
-                    else if (wavOrMp3Path == null)
-                        wavOrMp3Path = arg;
+                    else if (wavPath == null)
+                        wavPath = arg;
                     else
                     {
                         Console.WriteLine("Invalid number of arguments.");
@@ -242,11 +240,18 @@ namespace SonicConvert
                 }
             }
 
-            if (saPath == null || wavOrMp3Path == null)
+            if (saPath == null || wavPath == null)
             {
                 Console.WriteLine("Invalid number of arguments.");
                 Usage();
                 Environment.Exit(-1);
+                return;
+            }
+
+            if (!wavPath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine("Output extension must be .wav.");
+                if (exitOnCompletion) Environment.Exit(1);
                 return;
             }
 
@@ -290,32 +295,24 @@ namespace SonicConvert
 
             try
             {
-                outFile = File.Create(wavOrMp3Path);
+                outFile = File.Create(wavPath);
             }
             catch
             {
-                Console.WriteLine($"Error creating output file \"{wavOrMp3Path}\".");
+                Console.WriteLine($"Error creating output file \"{wavPath}\".");
 				if (exitOnCompletion)
 					Environment.Exit(3);
                 return;
             }
 
-            bool mp3 = wavOrMp3Path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase);
-            var waveStream = mp3 ? new MemoryStream() : outFile;
-
             try
             {
-                WriteWave(waveStream, saStream.ToSignedArray(numLoops), (uint)sampleRate, channelMode);
+                WriteWave(outFile, saStream.ToSignedArray(numLoops), (uint)sampleRate, channelMode);
 
-                if (mp3)
-                {
-                    waveStream.Position = 0;
-                    WaveToMp3(waveStream, outFile, sampleRate, channelMode);
-                }
             }
             catch
             {
-                Console.WriteLine($"Error writing data to output file \"{wavOrMp3Path}\".");
+                Console.WriteLine($"Error writing data to output file \"{wavPath}\".");
 				if (exitOnCompletion)
 					Environment.Exit(4);
                 return;
@@ -326,24 +323,10 @@ namespace SonicConvert
             }
 
             Console.WriteLine("Successfully converted SA file to:");
-            Console.WriteLine(" -> " + wavOrMp3Path);
+            Console.WriteLine(" -> " + wavPath);
 			if (exitOnCompletion)
 				Environment.Exit(0);
         }
-
-        static void WaveToMp3(System.IO.Stream waveStream, System.IO.Stream mp3Stream, int sampleRate, SonicArranger.Stream.ChannelMode channelMode)
-        {
-            // First convert to 16 bit PCM
-			WaveFormat target = new(sampleRate, 16, (int)channelMode);
-            using WaveStream sourceStream = new WaveFileReader(waveStream);
-            using WaveFormatConversionStream conversionStream = new(target, sourceStream);
-			using MemoryStream convertedStream = new();
-            WaveFileWriter.WriteWavFileToStream(convertedStream, conversionStream);
-            convertedStream.Position = 0;
-			using var waveReader = new WaveFileReader(convertedStream);
-			using var mp3Writer = new LameMP3FileWriter(mp3Stream, waveReader.WaveFormat, 192);
-			waveReader.CopyTo(mp3Writer);
-		}
 
         static void WriteWave(System.IO.Stream stream, byte[] data, uint sampleRate, SonicArranger.Stream.ChannelMode channelMode)
         {

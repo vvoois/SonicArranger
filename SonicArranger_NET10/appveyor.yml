@@ -1,0 +1,6 @@
+# Legacy AppVeyor integration intentionally disabled in this fork.
+# Use GitHub Actions for checks and publish.ps1 / nuget.ps1 for local artifacts.
+version: 1.11.0.{build}
+build: off
+test: off
+deploy: off

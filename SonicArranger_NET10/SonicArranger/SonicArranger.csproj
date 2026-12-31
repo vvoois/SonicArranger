@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Authors>Robert Schneckenhaus (Pyrdacor); Vincent Voois (Vv, fork)</Authors>
+    <Description>Cross-platform SonicArranger reader/processor (Vv maintained fork)</Description>
+    <PackageProjectUrl>https://github.com/vvoois/SonicArranger</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/vvoois/SonicArranger</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageId>Vv.SonicArranger.Net10</PackageId>
+    <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
+    <PackageTags>SonicArranger Tracker C# Amiga</PackageTags>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <Version>1.0.13</Version>
+  </PropertyGroup>
+
+  <!-- Include the project license in both normal build and publish output. -->
+  <ItemGroup>
+    <None Include="../LICENSE" Link="LICENSE.txt" Pack="true" PackagePath="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

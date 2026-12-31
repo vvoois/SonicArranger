@@ -1,0 +1,31 @@
+name: Fork build and tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-and-sdk:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [SonicPlayerNative, SDK/multi-C, SDK/68K]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure host build
+        run: cmake -S "${{ matrix.project }}" -B build -DCMAKE_BUILD_TYPE=Release -DSC_BUILD_TESTS=ON
+      - run: cmake --build build --parallel 2
+      - run: ctest --test-dir build --output-on-failure --no-tests=error
+  managed-net10:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: SonicArranger_NET10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build SonicConvert/SonicConvert.csproj -c Release
+      - run: dotnet run --project SonicConvert/SonicConvert.csproj -c Release --no-build -- --self-test

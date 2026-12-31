@@ -1,0 +1,7 @@
+.vs/
+obj/
+artifacts/
+build/
+parity-results/
+*.user
+*.suo

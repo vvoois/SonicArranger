@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "SonicConvert (self-test)": {
+      "commandName": "Project",
+      "commandLineArgs": "--self-test"
+    },
+    "SonicConvert (help)": {
+      "commandName": "Project",
+      "commandLineArgs": "--help"
+    }
+  }
+}

@@ -1,24 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <IsPackable>false</IsPackable>
     <OutputType>Exe</OutputType>
     <TargetFramework>net6.0</TargetFramework>
     <RuntimeIdentifiers>win-x86;win-x64;linux-x64;linux-arm64</RuntimeIdentifiers>
-    <Authors>Robert Schneckenhaus</Authors>
+    <Authors>Robert Schneckenhaus (Pyrdacor); Vincent Voois (Vv, fork)</Authors>
     <Description>SonicArranger converter</Description>
-    <PackageProjectUrl>https://github.com/Pyrdacor/SonicArranger</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/Pyrdacor/SonicArranger</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/vvoois/SonicArranger</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/vvoois/SonicArranger</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
     <PackageTags>SonicArranger Amiga Tracker C#</PackageTags>
     <Version>1.11.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="NAudio" Version="2.2.1" />
-    <PackageReference Include="NAudio.Lame" Version="2.1.0" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\SonicArranger\SonicArranger.csproj" />
   </ItemGroup>
 
+  <!-- Include the project license in both normal build and publish output. -->
+  <ItemGroup>
+    <None Include="../LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
