@@ -86,6 +86,13 @@ Version | Normal | Standalone
 
 The standalone versions should work without .NET installed but are larger in size.
 
+### SonicPlayer Native 1.0.0 – Windows x64
+
+Standalone native C++20 player, built with Visual Studio 2026.
+
+- [Download SonicPlayer Native (Windows 64bit)](https://github.com/vvoois/SonicArranger/releases/download/Native-v1.0.0/SonicPlayer-Native-Windows-x64.zip)
+- [Release notes](https://github.com/vvoois/SonicArranger/releases/tag/Native-v1.0.0)
+- [All releases](https://github.com/vvoois/SonicArranger/releases)
 
 #### Upstream changelog
 
