@@ -35,6 +35,10 @@ jobs:
         run: |
           git clone --depth 1 --filter=blob:none --sparse https://github.com/Pyrdacor/Ambermoon "$RUNNER_TEMP/ambermoon"
           git -C "$RUNNER_TEMP/ambermoon" sparse-checkout set Music
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxml2
       - name: Build
         run: |
           "$CSHIFTC" build SonicArranger2026
